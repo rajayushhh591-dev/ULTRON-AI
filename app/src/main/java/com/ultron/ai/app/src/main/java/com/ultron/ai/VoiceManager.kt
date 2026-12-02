@@ -1,3 +1,4 @@
+
 package com.ultron.ai
 
 import android.content.Context
@@ -17,7 +18,6 @@ class VoiceManager(
 
     private var speechRecognizer: SpeechRecognizer? = null
     private var textToSpeech: TextToSpeech? = null
-
     private var isTtsReady = false
 
     init {
@@ -29,7 +29,16 @@ class VoiceManager(
             isTtsReady = status == TextToSpeech.SUCCESS
 
             if (isTtsReady) {
-                textToSpeech?.language = Locale.getDefault()
+                val result = textToSpeech?.setLanguage(Locale.getDefault())
+
+                if (result == TextToSpeech.LANG_MISSING_DATA ||
+                    result == TextToSpeech.LANG_NOT_SUPPORTED
+                ) {
+                    isTtsReady = false
+                    onError("Default language is not supported by Text-to-Speech.")
+                }
+            } else {
+                onError("Text-to-Speech initialization failed.")
             }
         }
     }
@@ -42,7 +51,8 @@ class VoiceManager(
 
         stopListening()
 
-        speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context)
+        speechRecognizer =
+            SpeechRecognizer.createSpeechRecognizer(context)
 
         speechRecognizer?.setRecognitionListener(
             object : RecognitionListener {
@@ -58,7 +68,9 @@ class VoiceManager(
                 override fun onEndOfSpeech() {}
 
                 override fun onError(error: Int) {
-                    onError("Speech recognition error: $error")
+                    this@VoiceManager.onError(
+                        "Speech recognition error: $error"
+                    )
                 }
 
                 override fun onResults(results: Bundle?) {
@@ -66,8 +78,8 @@ class VoiceManager(
                         SpeechRecognizer.RESULTS_RECOGNITION
                     )
 
-                    matches?.firstOrNull()?.let {
-                        onResult(it)
+                    matches?.firstOrNull()?.let { recognizedText ->
+                        onResult(recognizedText)
                     }
                 }
 
@@ -77,7 +89,9 @@ class VoiceManager(
             }
         )
 
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+        val intent = Intent(
+            RecognizerIntent.ACTION_RECOGNIZE_SPEECH
+        ).apply {
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                 RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
@@ -105,19 +119,26 @@ class VoiceManager(
                 null,
                 "ULTRON_SPEECH"
             )
+        } else {
+            onError("Text-to-Speech is not ready.")
         }
     }
 
     fun stopListening() {
-        speechRecognizer?.stopListening()
+        speechRecognizer?.cancel()
         speechRecognizer?.destroy()
         speechRecognizer = null
     }
 
+    fun stopSpeaking() {
+        textToSpeech?.stop()
+    }
+
     fun shutdown() {
         stopListening()
-        textToSpeech?.stop()
+        stopSpeaking()
         textToSpeech?.shutdown()
         textToSpeech = null
+        isTtsReady = false
     }
 }
