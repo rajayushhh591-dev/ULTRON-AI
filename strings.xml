@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">ULTRON</string>
+    <string name="accessibility_description">Allows ULTRON to perform screen actions only when you issue a command.</string>
+</resources>
