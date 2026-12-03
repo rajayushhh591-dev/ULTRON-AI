@@ -1,3 +1,4 @@
+
 package com.ultron.ai
 
 import android.os.Bundle
@@ -7,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -17,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 
 private val Background = Color(0xFF080D18)
 private val Panel = Color(0xFF111C2D)
@@ -41,12 +44,16 @@ data class ChatMessage(
 @Composable
 fun UltronApp() {
     var input by remember { mutableStateOf("") }
+    var isLoading by remember { mutableStateOf(false) }
+
+    val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
 
     var messages by remember {
         mutableStateOf(
             listOf(
                 ChatMessage(
-                    "ULTRON online. My interface is ready. AI connection is not configured yet.",
+                    "ULTRON online. AI interface initialized. Send a message to begin.",
                     false
                 )
             )
@@ -69,7 +76,6 @@ fun UltronApp() {
                     .fillMaxSize()
                     .padding(18.dp)
             ) {
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
@@ -109,7 +115,7 @@ fun UltronApp() {
                     Spacer(modifier = Modifier.weight(1f))
 
                     Text(
-                        "● ONLINE",
+                        if (isLoading) "● THINKING" else "● ONLINE",
                         color = Cyan,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
@@ -166,10 +172,21 @@ fun UltronApp() {
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
+                    state = listState,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(messages) { message ->
                         ChatBubble(message)
+                    }
+
+                    if (isLoading) {
+                        item {
+                            Text(
+                                "ULTRON is thinking...",
+                                color = Cyan,
+                                fontSize = 12.sp
+                            )
+                        }
                     }
                 }
 
@@ -185,27 +202,47 @@ fun UltronApp() {
                             Text("Talk to ULTRON...")
                         },
                         shape = RoundedCornerShape(18.dp),
-                        singleLine = true
+                        singleLine = true,
+                        enabled = !isLoading
                     )
 
                     Spacer(modifier = Modifier.width(8.dp))
 
                     Button(
+                        enabled = !isLoading && input.isNotBlank(),
                         onClick = {
-                            val text = input.trim()
+                            val userText = input.trim()
 
-                            if (text.isNotEmpty()) {
+                            if (userText.isNotEmpty()) {
                                 messages = messages + ChatMessage(
-                                    text,
+                                    userText,
                                     true
                                 )
 
-                                messages = messages + ChatMessage(
-                                    "Your message has been received. AI connection will be added in the next development stage.",
-                                    false
-                                )
-
                                 input = ""
+                                isLoading = true
+
+                                scope.launch {
+                                    val result = AIBackend.sendMessage(
+                                        userText
+                                    )
+
+                                    result
+                                        .onSuccess { reply ->
+                                            messages = messages + ChatMessage(
+                                                reply,
+                                                false
+                                            )
+                                        }
+                                        .onFailure { error ->
+                                            messages = messages + ChatMessage(
+                                                "Connection error: ${error.message ?: "Unknown error"}. Please check the backend configuration.",
+                                                false
+                                            )
+                                        }
+
+                                    isLoading = false
+                                }
                             }
                         },
                         shape = RoundedCornerShape(16.dp),
